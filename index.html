@@ -1,0 +1,78 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أخطبوط | تحليل الصحافة التاريخية</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:960px;padding:5vw 4%;background:#f6f3eb;color:#153e3a;font:17px/1.8 Tahoma,Arial}header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:3px double;padding-bottom:12px}b{font-size:26px}small{color:#875023}section{background:#fffefa;border:1px solid #dedacd;border-radius:12px;padding:4%;margin:18px 0}input,textarea,button{font:inherit;color:inherit;border:1px solid #c9c9be;border-radius:7px;padding:7px 12px;max-width:100%}input,textarea{width:100%;margin:6px 0 14px}button{background:#e7efeb;cursor:pointer}button:hover{border-color:#166959}#run{background:#14584f;color:white}h1{font: bold clamp(24px,4vw,38px) Georgia,serif;margin-bottom:4px}p{margin:4px 0 14px}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{text-align:right;padding:6px;overflow-wrap:anywhere;border-bottom:1px solid #eee}td:last-child,th:last-child{width:25%}tr:nth-child(even){background:#f6f6ef}#stats{font-weight:bold;color:#895226}
+</style>
+<header><b>أخطبوط</b><small>AKHTABOOT　/　0.1</small></header>
+<h1>تحليل الصحافة التاريخية</h1><p>حلّل نصًا عربيًا أو إنجليزيًا على جهازك. تبقى المادة داخل المتصفح.</p>
+<section><label>المصدر والعدد والصفحة<input id="ref" placeholder="أدخل بيانات المصدر كما وردت في الأصل"></label>
+<label>النص الصحفي<textarea dir="auto" id="article" rows="6" placeholder="الصق النص هنا أو جرّب المثال"></textarea></label>
+<label>فتح ملف نصي بترميز UTF-8<input id="file" type="file" accept=".txt"></label>
+<label>أسماء وعبارات للبحث عنها، افصل بينها بفاصلة<input id="terms" value="المدينة المنورة، البحر الأحمر، الحج، Red Sea"></label>
+<footer><button id="run">تحليل النص</button><button id="demo">تجربة نص افتراضي</button><button id="clear">مسح</button></footer>
+</section><p role="status" id="stats"></p>
+<section hidden id="result"><footer><strong>نتائج التحليل</strong><button id="save">تنزيل النتائج CSV</button></footer>
+<div id="tables"></div><small>تظهر أول ٥٠ كلمة هنا. يشمل التنزيل جميع الكلمات. السنوات تقديرية وتحتاج مراجعة الأصل.</small></section>
+<script>
+const $=id=>document.getElementById(id)
+const tokens=s=>s.normalize('NFC').toLowerCase().replace(/[\u0640\u064b-\u065f\u0670]/g,'').replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).match(/[\p{L}\p{N}]+/gu)||[]
+function freq(words){
+ const map=new Map()
+ for(const word of words)map.set(word,(map.get(word)||0)+1)
+ return [...map].sort((a,b)=>b[1]-a[1])
+}
+let rows=[]
+function reset(){ $('result').hidden=true;$('stats').textContent='';rows=[] }
+function table(title,data){
+ const t=document.createElement('table')
+ for(const [i,pair] of [[title,'التكرار'],...data.slice(0,50)].entries()){
+  const r=t.insertRow()
+  for(const v of pair){const cell=document.createElement(i?'td':'th');cell.textContent=v;r.append(cell)}
+ }
+ $('tables').append(t)
+ for(const [term,n] of data)rows.push([$('ref').value,title,term,n])
+}
+function run(){
+ reset()
+ const list=tokens($('article').value)
+ const words=list.filter(w=>/\p{L}/u.test(w)), counts=freq(words)
+ if(!list.length){$('stats').textContent='أدخل نصًا أولًا';return}
+ const queries=[...new Set($('terms').value.split(/[,،]/).map(x=>x.trim()).filter(x=>tokens(x).length))]
+ const hits=queries.map(q=>{
+  const parts=tokens(q)
+  let n=0
+  for(let i=0;i<list.length;i++)if(parts.every((w,j)=>w===list[i+j]))n++
+  return [q,n]
+ })
+ $('stats').textContent='عدد الكلمات '+words.length+'  •  الكلمات المختلفة '+counts.length
+ $('tables').replaceChildren()
+ rows=[['المصدر','الفئة','النص','التكرار']]
+ table('عبارات البحث',hits)
+ table('سنوات محتملة',freq(list.filter(w=>/^(1\d{3}|20\d\d)$/.test(w))))
+ table('الكلمات',counts)
+ $('result').hidden=false
+}
+for(const id of ['ref','article','terms'])$(id).oninput=reset
+$('run').onclick=run
+$('file').onchange=async()=>{
+ const f=$('file').files[0]
+ if(!f)return
+ reset()
+ try{$('article').value=await f.text();$('ref').value=f.name}
+ catch{$('stats').textContent='تعذرت قراءة الملف'}
+}
+$('clear').onclick=()=>{reset();for(const id of ['article','ref','file','terms'])$(id).value=''}
+$('demo').onclick=()=>{
+ $('clear').click()
+ $('ref').value='مثال تعليمي مؤلف للتجربة'
+ $('terms').value='المدينة المنورة، البحر الأحمر، الحج، Red Sea'
+ $('article').value='في موسم الحج عام ١٩٣٨ وصل المسافرون عبر البحر الأحمر. زار بعضهم المدينة المنورة، وكتبوا عن رحلتهم إلى المدينة المنورة.\nRed Sea travel notes, 1938.'
+ run()
+}
+$('save').onclick=()=>{
+ const quote=v=>'"'+String(v).replace(/^(?=\s*[=+@-])/,"'").replaceAll('"','""')+'"'
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
+ a.download='akhtaboot.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+</script></html>
